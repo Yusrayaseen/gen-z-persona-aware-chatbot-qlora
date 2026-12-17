@@ -1,93 +1,87 @@
-# Gen-Z Style Persona-Aware Chatbot using QLoRA
+# Gen-Z Persona-Aware Chatbot (QLoRA + RAG)
 
-**Fine-Tuned Large Language Models for Fictional Character Simulation**
+Chat with five fictional characters (**Batman, Iroh, Sherlock Holmes, Alfred Pennyworth and Master Shifu**), each with its own system prompt, retrieval index and LoRA adapter, plus a Gen-Z slang mode you can switch on or off.
 
-A multi-character conversational AI system that lets users talk with five fictional characters — **Batman, Iroh, Sherlock Holmes, Alfred Pennyworth, and Master Shifu** — each with distinct personality traits, speech patterns, and a toggleable Gen-Z slang transformation.
+*Natural Language Processing Lab project · BSAI-6(A) · Bahria University, Karachi Campus · Built with Llama*
 
-> **Course:** Natural Language Processing Lab · BSAI-6(A) · Bahria University, Karachi Campus
+## Features
+
+- **QLoRA fine-tuning** of `meta-llama/Llama-3.2-3B-Instruct`, with one adapter per character
+- **Retrieval-augmented generation** using TF-IDF, cosine similarity and query expansion
+- **Character control** through profile-based system prompts and a forbidden-words filter
+- **Gen-Z slang transformation** with per-character intensity (538 trigger rules)
+- **Gradio web interface** with character themes and multi-turn history
 
 ## How It Works
 
-- **Base model:** `meta-llama/Llama-3.2-3B-Instruct`, loaded in 4-bit NF4 quantization.
-- **Parameter-efficient fine-tuning:** QLoRA with LoRA rank 16, alpha 32, dropout 0.05, targeting `q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, and `down_proj`.
-- **Training data:** curated Q&A pairs, categorized dialogue lines, and signature phrases per character (about 355–357 examples per character), assembled from character profiles.
-- **Retrieval-Augmented Generation (RAG):** retrieved character context is added to the prompt to ground responses.
-- **Post-processing:** a forbidden-words filter and a dynamic Gen-Z slang transformation pipeline.
-- **Interface:** an interactive Gradio app with character-themed styling and real-time Gen-Z slang toggling.
-- **Persistent adapters:** trained character adapters are pushed to private Hugging Face Hub repositories (`Yusra138/<character>-chatbot-v2`) and reloaded for inference.
+```text
+User message
+  -> classify (greeting / farewell / small talk / question)
+  -> questions only: retrieve related character lines (TF-IDF)
+  -> build prompt (character profile + retrieved lines + history)
+  -> generate (Llama 3.2 3B + character adapter)
+  -> filter forbidden words -> optional Gen-Z transform
+```
+
+Greetings, farewells and small talk are answered from a predefined response bank.
+
+## Tech Stack
+
+Python · PyTorch · Transformers · PEFT · TRL · bitsandbytes · scikit-learn · Gradio · Hugging Face Hub
+
+## Dataset
+
+| Source (per character) | Examples |
+|---|---|
+| Question and answer pairs | 200 |
+| Dialogue lines matched to category questions | 150 |
+| Signature phrases | 5 to 7 |
+| **Total** | **355 to 357** (90% train, 10% validation) |
+
+## Training
+
+| Setting | Value |
+|---|---|
+| Quantization | 4-bit NF4 |
+| LoRA rank / alpha / dropout | 16 / 32 / 0.05 |
+| Trainable parameters | 24.3M (1.33%) |
+| Epochs | 3 |
+| Learning rate | 2e-4 |
+| Effective batch size | 8 |
+| Hardware | Tesla T4 |
+
+| Character | Train loss (epoch 3) | Validation loss (epoch 3) |
+|---|---|---|
+| Batman | 0.162 | 0.234 |
+| Iroh | 0.156 | 0.216 |
+| Sherlock | 0.147 | 0.224 |
+| Alfred | 0.137 | 0.260 |
+| Shifu | 0.124 | 0.230 |
 
 ## Repository Structure
 
 ```text
-.
-├── genz_chatbot_training.ipynb     # Data prep, QLoRA fine-tuning and pushing adapters to Hugging Face Hub
-├── genz_chatbot_inference.ipynb    # Loads the five character models and launches the Gradio chatbot
-├── report.pdf                      # Project paper / report
-├── .env.example                    # Template for local environment variables (no real secrets)
-├── .gitignore                      # Ignores .env, caches, datasets, weights and notebooks checkpoints
-└── README.md
+├── genz_chatbot_training.ipynb    # Data preparation and QLoRA training
+├── genz_chatbot_inference.ipynb   # Model loading, RAG, slang transform, Gradio app
+├── report.pdf                     # Project report
+├── .env.example                   # Template for the Hugging Face token
+└── .gitignore
 ```
 
-## Hugging Face Authentication (Important)
+## Running the Project
 
-The original notebooks contained a hard-coded Hugging Face token in notebook cells and saved outputs. **Those credentials have been removed from this repository.** All authentication now goes through the `HF_TOKEN` environment variable:
+The trained adapters and the source Google Sheets are **private**, so the notebooks cannot be run end to end without access. The code and report are available for review.
 
-```python
-hf_token = os.getenv("HF_TOKEN", "").strip()
-```
+With access:
 
-### Local setup
+1. Request access to [Llama 3.2 3B Instruct](https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct) on Hugging Face.
+2. Open a notebook in Google Colab or Kaggle with a T4 GPU.
+3. Add your token as a secret named `HF_TOKEN`. For a local `.env` setup of the inference notebook, copy `.env.example` to `.env`.
+4. Run the cells in order.
 
-1. Create a virtual environment and install the notebook dependencies (they are also installed by the first notebook cell):
 
-   ```bash
-   pip install transformers accelerate peft trl datasets huggingface_hub bitsandbytes scikit-learn sentencepiece protobuf einops python-dotenv gradio gspread
-   ```
 
-2. Copy the template and add your own token:
 
-   ```bash
-   copy .env.example .env      # Windows
-   # cp .env.example .env      # macOS / Linux
-   ```
+## Team
 
-3. Open `.env` and set:
-
-   ```env
-   HF_TOKEN=hf_your_actual_token_here
-   ```
-
-   `.env` is listed in `.gitignore` and must **never** be committed.
-
-### Google Colab
-
-Add `HF_TOKEN` in **Colab → Secrets** (enable notebook access). The login cells read it from `google.colab.userdata` when the environment variable is not set.
-
-### Kaggle
-
-Add `HF_TOKEN` in **Kaggle → Add-ons → Secrets**. The training notebook reads it through `UserSecretsClient` when the environment variable is not set.
-
-If no token is found anywhere, the notebook asks for it with `getpass`, which keeps it out of saved cell outputs.
-
-### If you ever exposed a token
-
-Revoke it immediately at [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens), create a new one, and update your local `.env` / Colab / Kaggle secrets. Deleting a token from a file does not invalidate it.
-
-## Running the Notebooks
-
-1. **Training:** open `genz_chatbot_training.ipynb` in Kaggle (GPU T4 recommended) or Colab, set `HF_TOKEN`, and run the cells in order. Adapters are saved under `/kaggle/working/chatbot_models` and pushed to the Hub.
-2. **Inference / demo:** open `genz_chatbot_inference.ipynb` in Colab or Kaggle, set `HF_TOKEN`, run all cells, and open the Gradio share link.
-
-> Dataset source note: the notebooks assemble training data from Google Sheets (`gspread`) and character-profile tables. Update the sheet IDs / data sources if your own copies are not accessible.
-
-## Results (from the report)
-
-- QLoRA fine-tuning on 355–357 carefully constructed examples per character produced recognizable persona alignment in a 3B-parameter model.
-- The RAG component returned semantically relevant context in roughly 70% of verbose-mode test cases.
-- The forbidden-words filter showed no observed violations, and the Gen-Z transformation produced natural-sounding slang for high-intensity characters.
-
-## Authors
-
-- Waqar M Azeem
-- **Yusra Yaseen**
-- Maira Muqadas
+Waqar M Azeem · Yusra Yaseen · Maira Muqadas
